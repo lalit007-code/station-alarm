@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Free space around the circle when the map shows all of it. Leaves room for the pin. -->
+    <dimen name="map_margin">48dp</dimen>
+    <!-- The round buttons are 68dp wide with their margin, and half a pin is 14dp. -->
+    <dimen name="map_margin_at_buttons">84dp</dimen>
+    <dimen name="map_credit_margin">4dp</dimen>
+</resources>

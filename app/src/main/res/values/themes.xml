@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Always light, because the maps are light too. -->
+    <style name="Theme.StationAlarm" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/green</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#C4EBCF</item>
+        <item name="colorOnPrimaryContainer">#00210F</item>
+        <item name="colorSecondary">#4E6354</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#CDE9D5</item>
+        <item name="colorOnSecondaryContainer">#0C1F14</item>
+        <item name="colorTertiary">#3B6470</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="colorOnBackground">#1A1C1A</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#1A1C1A</item>
+        <item name="colorOnSurfaceVariant">#444B45</item>
+        <item name="colorSurfaceContainerLow">#FFFFFF</item>
+        <item name="colorSurfaceContainer">#F3F6F2</item>
+        <item name="colorSurfaceContainerHigh">#EDF1ED</item>
+        <item name="colorSurfaceContainerHighest">#E6EBE6</item>
+        <item name="colorOutline">#737A74</item>
+        <item name="colorOutlineVariant">#D5DAD4</item>
+        <!-- Cards stay white. By default they get a bit of green. -->
+        <item name="elevationOverlayEnabled">false</item>
+        <!-- Xiaomi and others can force dark colours on apps, which would make this one hard to read. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+    </style>
+
+    <style name="Theme.Alarm" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- A line that opens something, at least as high as a finger -->
+    <style name="Row">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:drawablePadding">16dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+    </style>
+
+    <style name="IconButton">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="tint">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <style name="UnitButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">14dp</item>
+        <item name="android:paddingRight">14dp</item>
+    </style>
+
+    <style name="Field">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/field</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:selectAllOnFocus">true</item>
+    </style>
+
+    <style name="DistanceField" parent="Field">
+        <item name="android:layout_marginEnd">12dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:imeOptions">actionDone</item>
+        <item name="android:inputType">numberDecimal</item>
+        <item name="android:maxLength">6</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceHeadlineSmall</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- The form for a journey -->
+    <style name="NameField" parent="Field">
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:imeOptions">actionDone</item>
+        <item name="android:inputType">textCapWords</item>
+        <item name="android:maxLength">30</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+    </style>
+
+    <style name="PlaceField" parent="Row">
+        <item name="android:background">@drawable/field_button</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:hint">@string/journey_place</item>
+        <item name="android:maxLines">3</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
+    <style name="FormTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceTitleMedium</item>
+    </style>
+
+    <style name="MapButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="backgroundTint">?attr/colorSurface</item>
+        <item name="fabSize">mini</item>
+        <item name="tint">?attr/colorOnSurfaceVariant</item>
+    </style>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The button that is added after the saved journeys -->
+    <item name="add_journey" type="id" />
+</resources>

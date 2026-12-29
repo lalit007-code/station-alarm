@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the test build: a second icon that starts a simulated trip. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="app.stationalarm.FakeTripActivity"
+            android:exported="true"
+            android:label="Nakli safar (test)">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Runs before the service, also when the phone starts the app by itself. -->
+        <provider
+            android:name="app.stationalarm.FakeTripSetup"
+            android:authorities="app.stationalarm.faketrip"
+            android:directBootAware="true"
+            android:exported="false" />
+    </application>
+</manifest>

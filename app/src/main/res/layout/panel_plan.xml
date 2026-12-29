@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bottom of the main screen before a trip -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <HorizontalScrollView
+        android:id="@+id/journeys_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="16dp"
+        android:scrollbars="none">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/journeys"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:chipSpacingHorizontal="8dp"
+            app:singleLine="true" />
+    </HorizontalScrollView>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp"
+        android:text="@string/ring_within"
+        android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="4dp">
+
+        <EditText
+            android:id="@+id/distance"
+            style="@style/DistanceField"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:hint="@string/distance"
+            android:importantForAutofill="no"
+            tools:text="2" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/units"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <Button
+                android:id="@+id/unit_m"
+                style="@style/UnitButton"
+                android:text="@string/unit_m" />
+
+            <Button
+                android:id="@+id/unit_km"
+                style="@style/UnitButton"
+                android:text="@string/unit_km" />
+
+            <Button
+                android:id="@+id/unit_miles"
+                style="@style/UnitButton"
+                android:text="@string/unit_miles" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/sound"
+        style="@style/Row"
+        android:ellipsize="end"
+        android:maxLines="2"
+        app:drawableEndCompat="@drawable/ic_chevron_right"
+        app:drawableStartCompat="@drawable/ic_notifications"
+        app:drawableTint="?attr/colorOnSurfaceVariant"
+        tools:text="Sound: phone's ringtone" />
+</LinearLayout>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="green">#146C43</color>
+    <color name="orange">#9A3412</color>
+
+    <!-- The circle around the destination -->
+    <color name="circle_line">#146C43</color>
+    <color name="circle_fill">#33146C43</color>
+    <!-- Behind the map until it has loaded -->
+    <color name="map_empty">#E8ECE8</color>
+
+    <!-- Alarm screen -->
+    <color name="alarm_text">#FFFFFF</color>
+    <color name="alarm_button_text">#1B1B1B</color>
+</resources>

@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:clickable="true"
+    android:elevation="12dp"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:importantForAccessibility="no"
+    android:orientation="vertical"
+    android:outlineProvider="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:paddingVertical="4dp">
+
+        <ImageButton
+            android:id="@+id/close"
+            style="@style/IconButton"
+            android:contentDescription="@string/back"
+            app:srcCompat="@drawable/ic_arrow_back" />
+
+        <TextView
+            android:id="@+id/journey_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:textAppearance="?attr/textAppearanceTitleLarge"
+            tools:targetApi="28"
+            tools:text="@string/add_first_journey" />
+
+        <Button
+            android:id="@+id/delete"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:minHeight="48dp"
+            android:text="@string/journey_delete"
+            android:textColor="?attr/colorError" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                style="@style/FormTitle"
+                android:text="@string/journey_from" />
+
+            <TextView
+                android:id="@+id/from_place"
+                style="@style/PlaceField"
+                app:drawableStartCompat="@drawable/ic_my_location"
+                app:drawableTint="?attr/colorPrimary"
+                tools:text="Your current location" />
+
+            <EditText
+                android:id="@+id/from_name"
+                style="@style/NameField"
+                android:importantForAutofill="no"
+                android:hint="@string/journey_from_name"
+                tools:text="Home" />
+
+            <TextView
+                style="@style/FormTitle"
+                android:text="@string/journey_to" />
+
+            <TextView
+                android:id="@+id/to_place"
+                style="@style/PlaceField"
+                app:drawableStartCompat="@drawable/ic_place"
+                app:drawableTint="?attr/colorError" />
+
+            <EditText
+                android:id="@+id/to_name"
+                style="@style/NameField"
+                android:importantForAutofill="no"
+                android:hint="@string/journey_to_name" />
+
+            <TextView
+                style="@style/FormTitle"
+                android:text="@string/ring_within" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical">
+
+                <EditText
+                    android:id="@+id/journey_distance"
+                    style="@style/DistanceField"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:hint="@string/distance"
+                    android:importantForAutofill="no"
+                    tools:text="2" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/journey_units"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <Button
+                        android:id="@+id/journey_m"
+                        style="@style/UnitButton"
+                        android:text="@string/unit_m" />
+
+                    <Button
+                        android:id="@+id/journey_km"
+                        style="@style/UnitButton"
+                        android:text="@string/unit_km" />
+
+                    <Button
+                        android:id="@+id/journey_miles"
+                        style="@style/UnitButton"
+                        android:text="@string/unit_miles" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+            </LinearLayout>
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/way_back"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="-8dp"
+                android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:text="@string/journey_save_back"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+            <TextView
+                android:id="@+id/way_back_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="32dp"
+                android:paddingEnd="0dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                tools:text="Office → Home, rings within 2.0 km" />
+        </LinearLayout>
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/journey_problem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="4dp"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:textColor="?attr/colorError"
+        android:visibility="gone"
+        tools:text="@string/journey_no_place"
+        tools:visibility="visible" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/save"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginVertical="8dp"
+        android:text="@string/journey_save"
+        android:textSize="18sp" />
+</LinearLayout>

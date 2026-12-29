@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/map_empty">
+
+    <app.stationalarm.ui.MapFrame
+        android:id="@+id/map"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Over the map. Touches between the cards go through to it. -->
+    <LinearLayout
+        android:id="@+id/controls"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/top"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_margin="12dp"
+            app:cardBackgroundColor="?attr/colorSurface"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="4dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:id="@+id/here"
+                        style="@style/Row"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        app:drawableStartCompat="@drawable/ic_my_location"
+                        app:drawableTint="?attr/colorPrimary"
+                        tools:text="@string/here" />
+
+                    <ImageButton
+                        android:id="@+id/settings"
+                        style="@style/IconButton"
+                        android:contentDescription="@string/open_settings"
+                        app:srcCompat="@drawable/ic_settings" />
+                </LinearLayout>
+
+                <com.google.android.material.divider.MaterialDivider
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:dividerInsetStart="56dp" />
+
+                <TextView
+                    android:id="@+id/destination"
+                    style="@style/Row"
+                    android:ellipsize="end"
+                    android:hint="@string/choose_destination"
+                    android:maxLines="2"
+                    app:drawableStartCompat="@drawable/ic_place"
+                    app:drawableTint="?attr/colorError"
+                    tools:text="New Delhi" />
+
+                <TextView
+                    android:id="@+id/offline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/colorSurfaceContainerHigh"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
+                    android:text="@string/offline"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <LinearLayout
+            android:id="@+id/buttons"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="bottom|end"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/layers"
+                style="@style/MapButton"
+                android:contentDescription="@string/change_map"
+                app:srcCompat="@drawable/ic_layers" />
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/go_to_me"
+                style="@style/MapButton"
+                android:layout_marginTop="8dp"
+                android:contentDescription="@string/go_to_me"
+                app:srcCompat="@drawable/ic_my_location" />
+        </LinearLayout>
+
+        <!-- Gets the focus first, so that the keyboard stays closed. -->
+        <LinearLayout
+            android:id="@+id/panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/panel"
+            android:clickable="true"
+            android:elevation="8dp"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:importantForAccessibility="no"
+            android:orientation="vertical"
+            android:paddingTop="16dp">
+
+            <!-- The weight lets this part shrink and scroll with very large text, so the button stays visible. -->
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                tools:ignore="InefficientWeight">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <include
+                        android:id="@+id/plan"
+                        layout="@layout/panel_plan" />
+
+                    <!-- Instead of the plan while the user picks a place for a journey -->
+                    <TextView
+                        android:id="@+id/pick_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="8dp"
+                        android:text="@string/drag_pin"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:visibility="gone" />
+
+                    <include
+                        android:id="@+id/trip"
+                        layout="@layout/panel_trip"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/to_check"
+                        style="@style/Row"
+                        android:textColor="@color/orange"
+                        app:drawableEndCompat="@drawable/ic_chevron_right"
+                        app:drawableStartCompat="@drawable/ic_warning"
+                        app:drawableTint="@color/orange"
+                        tools:text="3 phone settings to check" />
+
+                    <TextView
+                        android:id="@+id/problem"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityLiveRegion="polite"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="4dp"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textColor="?attr/colorError"
+                        android:visibility="gone"
+                        tools:text="@string/problem_distance"
+                        tools:visibility="visible" />
+                </LinearLayout>
+            </ScrollView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/start"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginVertical="8dp"
+                android:textSize="18sp"
+                tools:text="@string/start" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/end"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginVertical="12dp"
+                android:text="@string/end"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="18sp"
+                android:visibility="gone"
+                app:backgroundTint="?attr/colorSurfaceContainerHigh" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <include
+        android:id="@+id/journey_form"
+        layout="@layout/journey_form"
+        android:visibility="gone" />
+
+    <!-- Last, because the form opens the search too. -->
+    <include
+        android:id="@+id/search"
+        layout="@layout/search_panel"
+        android:visibility="gone" />
+</FrameLayout>
