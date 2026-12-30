@@ -95,7 +95,7 @@ open class LocationFeed(context: Context, private val onLocation: (Location) -> 
         phone.requestLocationUpdates(LocationManager.GPS_PROVIDER, intervalMs, 0f, fromPhone, mainThread)
     }
 
-    /** A failed request must not close the app. Without locations, the "location lost" warning rings in time. */
+    /** A failed request must not close the app. The service keeps asking again. */
     private fun ask(request: () -> Unit) {
         try {
             request()

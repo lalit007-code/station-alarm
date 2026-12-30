@@ -530,9 +530,32 @@ class ScreensTest {
         open()
         chooseNewDelhi()
         controller.recreate()
-        letPass(millis = 100)
+        letPass(seconds = 2) // Longer than the search waits after a change of its text.
         assertEquals("New Delhi", text(R.id.destination))
         assertEquals(newDelhi, map.target!!.center)
+        assertFalse("nobody is searching", view(R.id.search).isVisible)
+        chooseNewDelhi()
+    }
+
+    @Test
+    fun `the app opens again after the phone closed it, whatever was typed before`() {
+        for (typed in listOf("", "n", "new delhi")) {
+            open()
+            tap(R.id.destination)
+            type(R.id.text, typed)
+            controller.recreate() // Also while the user is still searching.
+            letPass(seconds = 2)
+            chooseNewDelhi()
+
+            tap(R.id.destination)
+            type(R.id.text, typed)
+            screen.onBackPressedDispatcher.onBackPressed()
+            letPass(millis = 50)
+            controller.recreate()
+            letPass(seconds = 2)
+            chooseNewDelhi()
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test
@@ -686,6 +709,13 @@ class ScreensTest {
         assertEquals("Last location: 0 s ago", text(R.id.last_location))
         beginTrip(secondsAgo = 100)
         letPass(millis = 50)
+        assertEquals("No location for 1 min. Still trying.", text(R.id.last_location))
+        shadowOf(locations).setLocationEnabled(false)
+        letPass(seconds = 1)
+        assertEquals("Location is off. Turn it on.", text(R.id.last_location))
+        shadowOf(locations).setLocationEnabled(true)
+        shadowOf(locations).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        letPass(seconds = 1)
         assertEquals("No location for 1 min. Still trying.", text(R.id.last_location))
 
         tap(R.id.end)

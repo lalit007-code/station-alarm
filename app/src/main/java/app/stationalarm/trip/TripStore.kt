@@ -38,12 +38,9 @@ class TripStore(context: Context) {
             )
         }
 
-    val topSpeedMps: Double
-        get() = double(TOP_SPEED_MPS) ?: 0.0
-
     /** Set while the alarm rings, so it rings again if the phone closes the app in the middle. */
     var ringing: AlarmReason?
-        get() = prefs.getString(RINGING, null)?.let(AlarmReason::valueOf)
+        get() = prefs.getString(RINGING, null)?.let { saved -> AlarmReason.entries.find { it.name == saved } }
         set(value) = edit { putString(RINGING, value?.name) }
 
     /** The user's alarm volume, while the alarm has it turned up. */
@@ -65,24 +62,23 @@ class TripStore(context: Context) {
             putString(UNIT, trip.unit.name)
             remove(RINGING)
         }
-        saveProgress(from, from.speedMps ?: 0.0)
+        saveProgress(from)
     }
 
-    fun saveProgress(last: Fix, topSpeedMps: Double) {
+    fun saveProgress(last: Fix) {
         val ageMs = SystemClock.elapsedRealtime() - last.timeMs
         edit {
             putString(FIX_LAT, last.lat.toString())
             putString(FIX_LON, last.lon.toString())
             putString(FIX_ACCURACY_M, last.accuracyM.toString())
             putLong(FIX_CLOCK_MS, System.currentTimeMillis() - ageMs)
-            putString(TOP_SPEED_MPS, topSpeedMps.toString())
         }
     }
 
     fun end() = edit {
         listOf(
             NAME, LAT, LON, RADIUS_M, UNIT, RINGING,
-            FIX_LAT, FIX_LON, FIX_ACCURACY_M, FIX_CLOCK_MS, TOP_SPEED_MPS,
+            FIX_LAT, FIX_LON, FIX_ACCURACY_M, FIX_CLOCK_MS,
         ).forEach { remove(it) }
     }
 
@@ -107,7 +103,6 @@ class TripStore(context: Context) {
         const val FIX_LON = "fixLon"
         const val FIX_ACCURACY_M = "fixAccuracyM"
         const val FIX_CLOCK_MS = "fixClockMs"
-        const val TOP_SPEED_MPS = "topSpeedMps"
         const val RINGING = "ringing"
         const val VOLUME_BEFORE = "volumeBefore"
         const val RINGTONE = "ringtone"

@@ -45,6 +45,9 @@ class TripService : Service() {
     private var shownText: Pair<String, String>? = null
     private var recoveredAtMs = 0L
 
+    /** Whether the location button of the phone was on at the last look. Null before the first one. */
+    private var locationWasOn: Boolean? = null
+
     /** Set when tracking is not possible, so that onDestroy does not start it again at once. */
     private var gaveUp = false
 
@@ -110,7 +113,7 @@ class TripService : Service() {
         }
         if (logic == null) {
             Log.i(TAG, "Following the trip, ${trip.unit.format(trip.distanceM(last))} away at the last location")
-            logic = TripLogic(trip, last, store.topSpeedMps, now()).also { feed.setInterval(it.intervalMs(now())) }
+            logic = TripLogic(trip, last).also { feed.setInterval(it.intervalMs(now())) }
         }
         // Still set if the phone closed the app while the alarm was ringing.
         store.ringing?.let(::ring)
@@ -136,7 +139,7 @@ class TripService : Service() {
         val logic = logic ?: return
         if (store.ringing != null) return
         val decision = logic.onFix(location.toFix())
-        store.saveProgress(logic.last, logic.topSpeedMps)
+        store.saveProgress(logic.last)
         Log.i(TAG, "Location from ${location.provider}, accuracy ${location.accuracy.toInt()} m: $decision")
         act(logic, decision)
     }
@@ -145,10 +148,27 @@ class TripService : Service() {
     fun check() {
         val logic = logic ?: return
         if (store.ringing != null) return
-        act(logic, logic.onTick(now(), feed.locationIsOn))
+        lookAtLocationButton()
+        act(logic, logic.onTick(now()))
         if (logic.isOverdue(now()) && now() - recoveredAtMs > RECOVER_EVERY_MS) {
             recoveredAtMs = now()
             feed.recover()
+        }
+    }
+
+    /**
+     * Tells the user once when the location of the phone is turned off, and takes it back when it is on again.
+     * No location although it is on means a tunnel or a metro station. That is normal, so nothing is said.
+     */
+    private fun lookAtLocationButton() {
+        val isOn = feed.locationIsOn
+        if (isOn == locationWasOn) return
+        locationWasOn = isOn
+        Log.i(TAG, "The location of the phone is ${if (isOn) "on" else "off"}")
+        if (isOn) {
+            notifications.cancel(Notifications.LOCATION_OFF_ID)
+        } else {
+            notifications.notify(Notifications.LOCATION_OFF_ID, Notifications.locationOff(this, store.trip?.name.orEmpty()))
         }
     }
 
@@ -186,10 +206,7 @@ class TripService : Service() {
         when {
             !tripGoesOn -> end()
             // The alarm screen is open now, so tracking may start again if the phone had stopped it.
-            goForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) -> {
-                track()
-                logic?.onWarningStopped(now())
-            }
+            goForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) -> track()
             else -> {
                 // Still not possible. The watchdog tries again within 10 minutes, and rings if it fails.
                 gaveUp = true
@@ -222,6 +239,7 @@ class TripService : Service() {
         Watchdog.cancel(this)
         handler.removeCallbacksAndMessages(null)
         silence()
+        notifications.cancel(Notifications.LOCATION_OFF_ID)
         feed.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         foregroundType = null
@@ -278,10 +296,10 @@ class TripService : Service() {
             return getString(R.string.test_wait_title) to getString(R.string.test_wait_text)
         }
         val title = getString(R.string.trip_title, trip.unit.format(trip.distanceM(last)), trip.name)
-        val text = if (logic?.isOverdue(now()) == true) {
-            getString(R.string.trip_no_location, (now() - last.timeMs) / 60_000)
-        } else {
-            getString(R.string.trip_text, trip.unit.format(trip.radiusM))
+        val text = when {
+            !feed.locationIsOn -> getString(R.string.trip_location_off)
+            logic?.isOverdue(now()) == true -> getString(R.string.trip_no_location, (now() - last.timeMs) / 60_000)
+            else -> getString(R.string.trip_text, trip.unit.format(trip.radiusM))
         }
         return title to text
     }

@@ -21,8 +21,6 @@ class TripLogicTest {
     private val trip = Trip("New Delhi", 28.6430, 77.2197, radiusM = 2000.0, unit = DistanceUnit.KM)
 
     private val arrived = Decision.Ring(AlarmReason.ARRIVED)
-    private val lost = Decision.Ring(AlarmReason.LOCATION_LOST)
-    private val off = Decision.Ring(AlarmReason.LOCATION_OFF)
 
     /** A location so many km north and east of the destination. */
     private fun at(
@@ -39,11 +37,9 @@ class TripLogicTest {
         speedMps = kmh?.let { it / 3.6 },
     )
 
-    private fun follow(from: Fix, topKmh: Double = 0.0, trip: Trip = this.trip, since: Int = 0) =
-        TripLogic(trip, from, topKmh / 3.6, since * 1000L)
+    private fun follow(from: Fix, trip: Trip = this.trip) = TripLogic(trip, from)
 
-    private fun TripLogic.tick(second: Number, locationIsOn: Boolean = true) =
-        onTick((second.toDouble() * 1000).toLong(), locationIsOn)
+    private fun TripLogic.tick(second: Number) = onTick((second.toDouble() * 1000).toLong())
 
     // Units and distance
 
@@ -145,7 +141,7 @@ class TripLogicTest {
     fun `a location worse than 3 km counts as none`() {
         val logic = follow(at(north = 3.0, second = 0))
         assertEquals(Decision.KeepGoing, logic.onFix(at(north = 0.0, second = 60, accuracyM = 3500.0)))
-        assertEquals("it must not hide that the location is lost", lost, logic.tick(second = 95))
+        assertTrue("it must not hide that there is no location", logic.isOverdue(95_000))
     }
 
     @Test
@@ -188,116 +184,35 @@ class TripLogicTest {
         assertEquals(3_000, logic.intervalMs(100_000))
     }
 
-    // Location lost
+    // No location, such as in a tunnel or a metro station
 
     @Test
-    fun `warns when the phone could be there by now`() {
-        // 10 km to go at 1.3 x 100 km/h takes 277 seconds.
-        val logic = follow(at(north = 12.0, second = 0, accuracyM = 0.0), topKmh = 100.0)
-        assertEquals(Decision.KeepGoing, logic.tick(second = 276))
-        assertEquals(lost, logic.tick(second = 278))
+    fun `a missing location never rings`() {
+        // Only 100 m before the circle, for three hours.
+        val logic = follow(at(north = 2.1, second = 0, kmh = 100.0))
+        for (second in 5..3 * 3600 step 5) assertEquals("after $second s", Decision.KeepGoing, logic.tick(second))
     }
 
     @Test
-    fun `takes at least 60 and at most 160 kmh`() {
-        val slow = follow(at(north = 12.0, second = 0, accuracyM = 0.0), topKmh = 5.0)
-        assertEquals(Decision.KeepGoing, slow.tick(second = 599))
-        assertEquals(lost, slow.tick(second = 601))
-
-        val wild = follow(at(north = 12.0, second = 0, accuracyM = 0.0), topKmh = 900.0)
-        assertEquals(Decision.KeepGoing, wild.tick(second = 224))
-        assertEquals(lost, wild.tick(second = 226))
+    fun `rings when the location comes back inside the circle`() {
+        val logic = follow(at(north = 30.0, second = 0))
+        assertEquals(Decision.KeepGoing, logic.tick(second = 1195))
+        assertEquals(arrived, logic.onFix(at(north = 1.0, second = 1200)))
     }
 
     @Test
-    fun `does not warn in the first 90 seconds`() {
-        val logic = follow(at(north = 2.1, second = 0))
-        assertEquals(Decision.KeepGoing, logic.tick(second = 90))
-        assertEquals(lost, logic.tick(second = 91))
+    fun `rings when the location comes back behind the circle`() {
+        val logic = follow(at(north = 7.0, second = 0))
+        assertEquals(arrived, logic.onFix(at(north = -7.0, second = 900)))
     }
 
     @Test
-    fun `remembers the top speed through a halt of 50 minutes`() {
-        val logic = follow(at(north = 50.0, second = 0))
-        logic.onFix(at(north = 49.9, second = 10, kmh = 100.0))
-        for (minute in 1..50) logic.onFix(at(north = 49.9, second = minute * 60, kmh = 0.0))
-        assertEquals(100 / 3.6, logic.topSpeedMps, 0.01)
-
-        for (minute in 51..70) logic.onFix(at(north = 49.9, second = minute * 60, kmh = 0.0))
-        assertEquals(0.0, logic.topSpeedMps, 0.01)
-    }
-
-    @Test
-    fun `measures the speed when locations carry none`() {
-        val logic = follow(at(north = 50.0, second = 0))
-        logic.onFix(at(north = 48.0, second = 60))
-        assertEquals(120 / 3.6, logic.topSpeedMps, 0.1)
-    }
-
-    @Test
-    fun `after a stopped warning it is quiet for 10 minutes and then warns again`() {
-        val logic = follow(at(north = 2.1, second = 0))
-        assertEquals(lost, logic.tick(second = 100))
-        logic.onWarningStopped(100_000)
-        assertEquals(Decision.KeepGoing, logic.tick(second = 105))
-        assertEquals(Decision.KeepGoing, logic.tick(second = 699))
-        assertEquals(lost, logic.tick(second = 700))
-    }
-
-    @Test
-    fun `a new location ends the quiet time`() {
-        val logic = follow(at(north = 2.5, second = 0))
-        assertEquals(lost, logic.tick(second = 100))
-        logic.onWarningStopped(100_000)
-        // The user was already warned about this gap, so it does not ring for it a second time.
-        assertEquals(Decision.KeepGoing, logic.onFix(at(north = 2.3, second = 200)))
-        assertEquals(Decision.KeepGoing, logic.tick(second = 285))
-        assertEquals(lost, logic.tick(second = 295))
-    }
-
-    @Test
-    fun `still rings on arrival after a stopped warning`() {
-        val logic = follow(at(north = 2.5, second = 0))
-        logic.onWarningStopped(100_000)
-        assertEquals(arrived, logic.onFix(at(north = 1.9, second = 130)))
-    }
-
-    @Test
-    fun `warns at once when location is turned off`() {
-        val logic = follow(at(north = 500.0, second = 0))
-        assertEquals(off, logic.tick(second = 5, locationIsOn = false))
-        logic.onWarningStopped(5_000)
-        assertEquals(Decision.KeepGoing, logic.tick(second = 10, locationIsOn = false))
-        assertEquals(off, logic.tick(second = 605, locationIsOn = false))
-    }
-
-    // The phone closed the app, and it was started again
-
-    @Test
-    fun `after a restart it waits 30 seconds for the first location`() {
-        val logic = follow(at(north = 5.0, second = 0), topKmh = 100.0, since = 600)
-        assertEquals(Decision.KeepGoing, logic.tick(second = 629))
-        assertEquals(lost, logic.tick(second = 630))
-    }
-
-    @Test
-    fun `after a restart it rings if the phone is inside`() {
-        val logic = follow(at(north = 30.0, second = 0), topKmh = 100.0, since = 900)
-        assertEquals(arrived, logic.onFix(at(north = 1.0, second = 905)))
-    }
-
-    @Test
-    fun `after a restart it warns if the phone may have passed the circle`() {
-        // 5 km before the circle, then 5 km after it on another line. That takes 10 km, and 21 km were possible.
-        val logic = follow(at(north = 7.0, second = 0), topKmh = 100.0, since = 600)
-        assertEquals(lost, logic.onFix(at(north = 0.0, east = 7.0, second = 605)))
-    }
-
-    @Test
-    fun `after a restart far away it carries on quietly`() {
-        val logic = follow(at(north = 100.0, second = 0), topKmh = 100.0, since = 600)
-        assertEquals(Decision.KeepGoing, logic.tick(second = 640))
-        assertEquals(Decision.KeepGoing, logic.onFix(at(north = 85.0, second = 645)))
+    fun `carries on quietly when the location comes back before the circle`() {
+        val logic = follow(at(north = 7.0, second = 0))
+        // 7 km to the side of the station. The straight line from the last location does not touch the circle.
+        assertEquals(Decision.KeepGoing, logic.onFix(at(north = 0.0, east = 7.0, second = 900)))
+        assertEquals(Decision.KeepGoing, logic.tick(second = 905))
+        assertEquals(arrived, logic.onFix(at(north = 0.0, east = 1.9, second = 1200)))
     }
 
     // Whole journeys
@@ -314,7 +229,7 @@ class TripLogicTest {
     ): Pair<Decision, Double> {
         val start = 60.0
         fun north(second: Double) = start - kmh / 3600 * second
-        val logic = follow(at(start, beside, second = 0, kmh = kmh), topKmh = kmh, trip = trip)
+        val logic = follow(at(start, beside, second = 0, kmh = kmh), trip)
         var second = 0.0
         var nextFix = logic.intervalMs(0) / 1000.0
         while (north(second) > -20) {
@@ -364,26 +279,26 @@ class TripLogicTest {
     }
 
     @Test
-    fun `when the location is lost it warns before the circle or 95 seconds after the last location`() {
+    fun `after a tunnel it rings at the circle, or as soon as the location is back`() {
         for (seed in 1..300) {
             val random = Random(seed)
             val kmh = random.nextDouble(30.0, 160.0)
             val lostAt = random.nextDouble(2.2, 40.0)
+            val backAt = random.nextDouble(-15.0, lostAt)
             val (decision, north) = ride(kmh, trip) { north, second ->
-                if (north < lostAt) null else at(north, 0.1, second)
+                if (north < lostAt && north > backAt) null else at(north, 0.1, second)
             }
-            assertEquals("seed $seed", lost, decision)
-            val secondsSinceLost = (lostAt - north) / kmh * 3600
-            // The app checks every 5 seconds. At 160 km/h that is 220 m.
-            assertTrue("seed $seed at $kmh km/h, lost at $lostAt km: $north km", north >= 1.75 || secondsSinceLost <= 95)
-            assertTrue("seed $seed: far too early, after $secondsSinceLost s", secondsSinceLost >= 30)
+            val what = "seed $seed at $kmh km/h, from $lostAt to $backAt km: $north km"
+            assertEquals(what, arrived, decision)
+            val lateSeconds = (minOf(backAt, 2.0) - north) / kmh * 3600
+            assertTrue("$what, $lateSeconds s late", lateSeconds in -1.0..12.0)
         }
     }
 
     @Test
-    fun `a normal journey never warns on the way`() {
+    fun `a journey around the station does not ring`() {
         // The train goes around the station in a wide curve, and never comes nearer than 6 km.
-        val logic = follow(at(north = 6.5, east = -40.0, second = 0, kmh = 100.0), topKmh = 100.0)
+        val logic = follow(at(north = 6.5, east = -40.0, second = 0, kmh = 100.0))
         var second = 0.0
         while (second < 3000) {
             second += logic.intervalMs((second * 1000).toLong()) / 1000.0

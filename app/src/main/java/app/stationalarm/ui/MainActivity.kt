@@ -370,7 +370,11 @@ class MainActivity : AppCompatActivity() {
         views.trip.to.show(getString(R.string.to, trip.name))
         views.trip.ringsWithin.show(getString(R.string.trip_text, trip.unit.format(trip.radiusM)))
         views.trip.lastLocation.show(
-            if (ageS < 90) getString(R.string.last_location, ageS) else getString(R.string.trip_no_location, ageS / 60),
+            when {
+                !feed.locationIsOn -> getString(R.string.trip_location_off)
+                ageS < 90 -> getString(R.string.last_location, ageS)
+                else -> getString(R.string.trip_no_location, ageS / 60)
+            },
         )
         map.target = Target(LatLon(trip.lat, trip.lon), trip.radiusM)
     }

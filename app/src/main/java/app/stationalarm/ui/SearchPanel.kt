@@ -93,6 +93,8 @@ class SearchPanel(
     }
 
     private fun update(delayMs: Long) {
+        // Android puts the old text back when it opens the screen again. Nobody is searching then.
+        if (!isOpen) return
         job?.cancel()
         val text = views.text.text.trim().toString()
         views.clear.isInvisible = text.isEmpty()

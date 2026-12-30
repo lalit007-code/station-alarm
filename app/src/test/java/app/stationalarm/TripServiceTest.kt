@@ -14,6 +14,7 @@ import android.location.LocationManager
 import android.media.AudioManager
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
@@ -134,11 +135,21 @@ class TripServiceTest {
     }
 
     private fun alarmNotification(): Notification? = shadowOf(notifications).getNotification(Notifications.ALARM_ID)
+    private fun locationOffNotification(): Notification? =
+        shadowOf(notifications).getNotification(Notifications.LOCATION_OFF_ID)
+    private fun tripNotification() = shadowOf(notifications).getNotification(Notifications.TRIP_ID)
     private fun Notification.title() = extras.getString(Notification.EXTRA_TITLE)
     private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
     private fun alarmVolume() = audio.getStreamVolume(AudioManager.STREAM_ALARM)
     private fun minutesToWatchdog() =
         shadowOf(alarms).scheduledAlarms.singleOrNull()?.let { (it.triggerAtMs - SystemClock.elapsedRealtime()) / 60_000.0 }
+
+    private fun switchLocation(isOn: Boolean) {
+        shadowOf(locations).setLocationEnabled(isOn)
+        if (isOn) shadowOf(locations).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        app.sendBroadcast(Intent(LocationManager.MODE_CHANGED_ACTION))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     private fun stopButton() {
         TripService.stopRinging(app)
@@ -153,7 +164,7 @@ class TripServiceTest {
         for (km in 50 downTo 4 step 2) { // 120 km/h
             gps(kmNorth = km.toDouble())
             assertNull("at $km km", store.ringing)
-            val shown = shadowOf(notifications).getNotification(Notifications.TRIP_ID)
+            val shown = tripNotification()
             assertEquals("$km.0 km to New Delhi", shown.title())
             assertEquals("Rings within 2.0 km", shown.text())
             letPass(minutes = 1)
@@ -176,35 +187,73 @@ class TripServiceTest {
     }
 
     @Test
-    fun `location turned off rings at once, and the trip goes on after STOP`() {
+    fun `location turned off shows a normal notification and no alarm`() {
         startTrip(kmAway = 14.0)
         gps(kmNorth = 11.0)
-        shadowOf(locations).setLocationEnabled(false)
-        app.sendBroadcast(Intent(LocationManager.MODE_CHANGED_ACTION))
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(AlarmReason.LOCATION_OFF, store.ringing)
+        assertNull(locationOffNotification())
+        switchLocation(isOn = false)
 
-        stopButton()
-        assertNull(store.ringing)
-        assertNotNull(store.trip)
-        letPass(minutes = 5)
-        assertNull("quiet for 10 minutes", store.ringing)
+        val shown = locationOffNotification()!!
+        assertEquals("Location is turned off", shown.title())
+        assertEquals("Turn it on, or the alarm for New Delhi cannot work.", shown.text())
+        assertNull("does not open over the lock screen", shown.fullScreenIntent)
+        assertEquals("does not repeat its sound", 0, shown.flags and Notification.FLAG_INSISTENT)
+        val sound = notifications.getNotificationChannel(shown.channelId)
+        assertEquals("sounds like a message", Settings.System.DEFAULT_NOTIFICATION_URI, sound.sound)
+        assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, shadowOf(shown.contentIntent).savedIntent.action)
+        assertEquals("Location is off. Turn it on.", tripNotification().text())
 
-        shadowOf(locations).setLocationEnabled(true)
-        shadowOf(locations).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        notifications.cancel(Notifications.LOCATION_OFF_ID) // The user swipes it away.
+        letPass(minutes = 60)
+        assertNull("says it only once", locationOffNotification())
+        assertNull("no alarm", store.ringing)
+        assertNull(alarmNotification())
+        assertEquals("the volume is left alone", 3, alarmVolume())
+
+        switchLocation(isOn = true)
+        switchLocation(isOn = false)
+        assertNotNull("says it again the next time", locationOffNotification())
+        switchLocation(isOn = true)
+        assertNull("goes away by itself", locationOffNotification())
         letPass(minutes = 1)
         gps(kmNorth = 1.0)
         assertEquals("still rings on arrival", AlarmReason.ARRIVED, store.ringing)
     }
 
     @Test
-    fun `no location near the station rings a warning`() {
+    fun `the location notification goes away with the trip`() {
+        startTrip(kmAway = 14.0)
+        switchLocation(isOn = false)
+        assertNotNull(locationOffNotification())
+        TripService.end(app)
+        deliverCommands()
+        assertNull(locationOffNotification())
+    }
+
+    @Test
+    fun `the location notification goes away if location was turned on while the app was closed`() {
+        startTrip(kmAway = 28.0)
+        switchLocation(isOn = false)
+        killApp()
+        shadowOf(locations).setLocationEnabled(true)
+        shadowOf(locations).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        WatchdogReceiver().onReceive(app, Intent())
+        deliverCommands()
+        letPass(seconds = 5)
+        assertNotNull(store.trip)
+        assertNull(locationOffNotification())
+    }
+
+    @Test
+    fun `no location in a metro station says nothing, and it rings when the location is back`() {
         startTrip(kmAway = 30.0)
-        gps(kmNorth = 5.0)
-        assertNull(store.ringing)
-        letPass(minutes = 6)
-        assertEquals(AlarmReason.LOCATION_LOST, store.ringing)
-        assertEquals("Check where you are", alarmNotification()!!.title())
+        gps(kmNorth = 2.2)
+        letPass(minutes = 60)
+        assertNull("no alarm", store.ringing)
+        assertEquals("only the one that is always there", 1, shadowOf(notifications).size())
+        assertEquals("No location for 60 min. Still trying.", tripNotification().text())
+        gps(kmNorth = 1.5)
+        assertEquals(AlarmReason.ARRIVED, store.ringing)
     }
 
     @Test
@@ -238,19 +287,18 @@ class TripServiceTest {
     }
 
     @Test
-    fun `closed by the phone near the station, it warns when there is still no location`() {
+    fun `closed by the phone near the station, it waits quietly for a location`() {
         startTrip(kmAway = 13.0)
-        gps(kmNorth = 10.0)
+        gps(kmNorth = 3.0)
         killApp()
         passWhileClosed(minutes = 9)
 
         WatchdogReceiver().onReceive(app, Intent(Intent.ACTION_LOCKED_BOOT_COMPLETED))
         deliverCommands()
-        letPass(seconds = 25)
-        assertNull("gives the location 30 seconds", store.ringing)
-        letPass(seconds = 10)
-        assertEquals(AlarmReason.LOCATION_LOST, store.ringing)
-        assertTrue(alarmNotification()!!.text()!!.startsWith("No location for 9 min."))
+        letPass(minutes = 5)
+        assertNull(store.ringing)
+        gps(kmNorth = 1.5)
+        assertEquals(AlarmReason.ARRIVED, store.ringing)
     }
 
     @Test
@@ -295,6 +343,18 @@ class TripServiceTest {
         deliverCommands()
         assertRingsWithoutService()
         assertEquals("tries again later, not at once", 10.0, minutesToWatchdog()!!, 0.1)
+    }
+
+    @Test
+    fun `after STOP on the warning that tracking stopped, the trip goes on`() {
+        store.begin(trip, fixAt(4.0))
+        store.ringing = AlarmReason.TRACKING_STOPPED
+        stopButton()
+        assertNull(store.ringing)
+        assertNotNull(store.trip)
+        useOwnGps()
+        gps(kmNorth = 1.0)
+        assertEquals(AlarmReason.ARRIVED, store.ringing)
     }
 
     private fun assertRingsWithoutService() {
@@ -352,6 +412,13 @@ class TripServiceTest {
         assertEquals(10.0, (SystemClock.elapsedRealtime() - store.lastFix!!.timeMs) / 60_000.0, 0.01)
     }
 
+    @Test
+    fun `an alarm of an older version that does not exist any more is ignored`() {
+        app.createDeviceProtectedStorageContext().getSharedPreferences("trip", Context.MODE_PRIVATE)
+            .edit().putString("ringing", "LOCATION_LOST").commit()
+        assertNull(store.ringing)
+    }
+
     // The alarm screen
 
     @Test
@@ -374,11 +441,10 @@ class TripServiceTest {
 
     @Test
     fun `a warning says that the alarm stays on`() {
-        startTrip(kmAway = 30.0)
-        gps(kmNorth = 5.0)
-        letPass(minutes = 6)
+        store.begin(trip, fixAt(30.0))
+        store.ringing = AlarmReason.TRACKING_STOPPED
         val activity = Robolectric.buildActivity(AlarmActivity::class.java).setup().get()
-        assertEquals("Check where you are", activity.findViewById<TextView>(R.id.title).text)
+        assertEquals("Tracking has stopped", activity.findViewById<TextView>(R.id.title).text)
         val note = activity.findViewById<TextView>(R.id.note)
         assertEquals(View.VISIBLE, note.visibility)
         assertEquals("The alarm for New Delhi stays on after you stop this sound.", note.text)

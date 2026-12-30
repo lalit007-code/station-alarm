@@ -276,3 +276,33 @@ Step 4 is done. Next is step 5, waiting for the user's yes.
 - Checked before: 87 files, 676 KB. `station-alarm.jks` (signing key), `local.properties` (password, Google key) and the APKs are left out by `.gitignore`, and the password is in none of the files. No location, mail address or name of the user in them.
 - **Without `station-alarm.jks` and `local.properties` no update can be installed over the app on the phone.** They are only on the Mac, so they still need a backup, but never on GitHub.
 - Commit with GitHub's no-reply address, set for this repository only, so that the mail address does not become public.
+
+# 2026-12-30
+
+## Step 6: first real trip, read from the phone
+
+- The phone was connected at the user's home over Wi-Fi, and only read: `dumpsys usagestats` (screens and service), `dumpsys activity exit-info`, crash log. The normal version writes no result, and its own log lines were gone by then. So the distance at the alarm is not known, the user was asked.
+- **Trip 1:** followed for 29 min 42 s with the real GPS, then the alarm screen came up. It was stopped after 7 s and the trip ended, so it was the arrival and not a warning (after a warning the trip goes on).
+- **Trip 2:** 3.5 minutes, the alarm screen came up as well and the trip ended.
+- **Trip 3:** followed for 26 minutes and ended without an alarm, 38 s after the app had been opened. That looks like "End trip" by hand. **To be confirmed by the user,** because otherwise it would be a missed alarm. 30 s after the start the app had been swiped away, and was back 6 s later.
+- **Crash found (1x, no trip was running):** `lateinit property request has not been initialized` in `SearchPanel.kt`, new since the saved journeys. The phone had closed the app in the background because of low memory. On the way back Android puts the old text into the search field, and the search panel then uses `request`, which is only set when the search is opened. The app opened again by itself a second later.
+- Why the tests missed it: the test that restores the screen waits 100 ms, the search starts 400 ms after a change of the text, and an empty text was not tried.
+- Fix, needs a yes: the panel ignores the text while it is closed, and tests for both cases.
+
+### What the user said about the trips
+
+- Trips 1 and 2 rang as they should. The distance was not looked at. Trip 3 was ended by hand with "End trip". **So no alarm was missed.**
+
+## Crash fixed, and no alarm without a location (2026-12-30)
+
+- The user said yes to the fix and the install, and asked for a change: no alarm when the location is off or missing, because that is normal inside a metro station. First "just a notification", then "no notification either, just look whether the location button is on". Built like this:
+  - button on, no location: nothing at all, the app keeps trying,
+  - button off: one normal notification, no alarm (new channel "Location is turned off"),
+  - "Tracking has stopped" (the phone closed the app and it cannot start again) still rings, because then nothing else could ring.
+- **Known price, told to the user:** if the phone reaches the destination without a single location (underground station), it does not ring. A bigger distance helps, so that the circle begins before the tunnel.
+- Code: `TripLogic.kt` lost the rules about lost locations and top speed, `AlarmReason` lost `LOCATION_LOST` and `LOCATION_OFF`, `TripService.lookAtLocationButton()` and `Notifications.locationOff()` are new. During a trip the panel says "Location is off. Turn it on." while the button is off.
+- Crash: `SearchPanel.update()` does nothing while the search is closed. The other forms were checked for the same mistake, they do not have it.
+- Tests: 113 in all, all pass (some old ones about the warning alarm are gone, new ones for the quiet behaviour, the notification and the restored screen). Lint 0 errors, the same 9 warnings. In the first run one new test failed because of its own numbers (a jump of 13 km in 95 seconds, which the app rightly doubts), corrected.
+- Put 5 mistakes into a copy on purpose, also the old crash: the tests noticed all of them, the crash with the same error as on the phone.
+- 05:29:52: normal version (`app-arm64-v8a-release.apk`, 13.3 MB) installed over the old one, Success, permissions kept, nothing deleted. **Not opened or tried on the phone yet.** To try: location button off during a trip gives a notification without an alarm.
+- Pushed to GitHub after the user's yes, together with this log. Checked before: no password, address, coordinates or name in the changes, signing key and `local.properties` still left out.

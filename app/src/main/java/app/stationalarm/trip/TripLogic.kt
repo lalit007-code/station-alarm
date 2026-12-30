@@ -79,12 +79,6 @@ enum class AlarmReason {
     /** The phone is within the chosen distance. */
     ARRIVED,
 
-    /** No location for so long that the phone could be there by now. */
-    LOCATION_LOST,
-
-    /** Location is turned off on the phone. */
-    LOCATION_OFF,
-
     /** The phone closed the app, and tracking could not start again. */
     TRACKING_STOPPED,
 
@@ -93,7 +87,7 @@ enum class AlarmReason {
 
     /** After a warning the trip goes on, because the phone may not have arrived yet. */
     val isWarning: Boolean
-        get() = this == LOCATION_LOST || this == LOCATION_OFF || this == TRACKING_STOPPED
+        get() = this == TRACKING_STOPPED
 }
 
 /** What to do after a new location, or after some time without one. */
@@ -107,37 +101,17 @@ sealed interface Decision {
 }
 
 /**
- * Follows one trip.
+ * Follows one trip. It never rings because locations are missing: that is normal in a tunnel or a metro station.
  *
  * @param last the last known location: from START, or the one saved before the app was closed
- * @param topSpeedMps the fastest speed seen shortly before [last]
- * @param runningSinceMs when this run of tracking began
  */
-class TripLogic(
-    private val trip: Trip,
-    last: Fix,
-    topSpeedMps: Double,
-    private val runningSinceMs: Long,
-) {
-    private class Speed(val timeMs: Long, val mps: Double)
-
+class TripLogic(private val trip: Trip, last: Fix) {
     /** The newest location that counts. */
     var last: Fix = last
         private set
 
-    private val speeds = mutableListOf(Speed(last.timeMs, topSpeedMps))
-    private var speedFrom = last
-
     /** A weak location that looks like arrival, waiting for a second one. */
     private var doubt: Fix? = null
-
-    /** Set after the user stops a warning, until the next location. */
-    private var warned = false
-    private var quietUntilMs = Long.MIN_VALUE
-
-    /** The fastest speed of the last hour before [last]. */
-    val topSpeedMps: Double
-        get() = speeds.maxOfOrNull { it.mps } ?: 0.0
 
     fun onFix(fix: Fix): Decision {
         // A second look has to be a new measurement, not the same one from another source.
@@ -155,37 +129,15 @@ class TripLogic(
             return Decision.CheckAgain
         }
 
-        // After a long gap the phone may have gone through the circle and out again. This happens when
-        // the phone had closed the app. A gap the user was already warned about does not count.
-        val gapMs = fix.timeMs - last.timeMs
-        val mayHavePassed = !warned && gapMs > LOST_AFTER_MS &&
-            couldTravel(toCircleM(last) + toCircleM(fix), gapMs)
-
-        rememberSpeed(fix)
         last = fix
         doubt = null
-        warned = false
-        quietUntilMs = Long.MIN_VALUE
-        return if (mayHavePassed) Decision.Ring(AlarmReason.LOCATION_LOST) else Decision.KeepGoing
+        return Decision.KeepGoing
     }
 
     /** To be called every few seconds, also when no location arrives. */
-    fun onTick(nowMs: Long, locationIsOn: Boolean): Decision {
+    fun onTick(nowMs: Long): Decision {
         doubt?.let { if (nowMs - it.timeMs >= DOUBT_MS) return arrive(it) }
-        if (nowMs < quietUntilMs) return Decision.KeepGoing
-        if (!locationIsOn) return Decision.Ring(AlarmReason.LOCATION_OFF)
-
-        val gapMs = nowMs - last.timeMs
-        // Right after a restart the first location is still on its way.
-        val hasSettled = nowMs - runningSinceMs >= SETTLE_MS
-        val isLost = hasSettled && gapMs > LOST_AFTER_MS && couldTravel(toCircleM(last), gapMs)
-        return if (isLost) Decision.Ring(AlarmReason.LOCATION_LOST) else Decision.KeepGoing
-    }
-
-    /** The user has seen the warning. Without a new location, it rings again after a while. */
-    fun onWarningStopped(nowMs: Long) {
-        warned = true
-        quietUntilMs = nowMs + WARN_AGAIN_MS
+        return Decision.KeepGoing
     }
 
     /** True when the next location should have come by now. */
@@ -211,27 +163,10 @@ class TripLogic(
     private fun toCircleM(fix: Fix): Double =
         max(0.0, trip.distanceM(fix) - trip.radiusM - fix.accuracyM)
 
-    private fun couldTravel(metres: Double, timeMs: Long): Boolean {
-        val mps = (topSpeedMps * SPEED_MARGIN).coerceIn(LOST_SPEED_MIN_MPS, LOST_SPEED_MAX_MPS)
-        return mps * timeMs / 1000 >= metres
-    }
-
     /** False for a location that jumped further than a train can travel. */
     private fun isBelievable(fix: Fix): Boolean {
         val metres = distanceM(last.lat, last.lon, fix.lat, fix.lon) - last.accuracyM - fix.accuracyM
         return metres <= BELIEVABLE_SPEED_MPS * (fix.timeMs - last.timeMs) / 1000
-    }
-
-    private fun rememberSpeed(fix: Fix) {
-        // Weak locations carry no speed, so it is also measured. Over a minute, because they jump around.
-        val spanMs = fix.timeMs - speedFrom.timeMs
-        if (spanMs >= SPEED_SPAN_MS) {
-            val metres = distanceM(speedFrom.lat, speedFrom.lon, fix.lat, fix.lon)
-            speeds += Speed(fix.timeMs, metres / spanMs * 1000)
-            speedFrom = fix
-        }
-        fix.speedMps?.let { speeds += Speed(fix.timeMs, it) }
-        speeds.removeAll { it.timeMs < fix.timeMs - SPEED_MEMORY_MS }
     }
 
     private companion object {
@@ -248,19 +183,6 @@ class TripLogic(
         const val SECOND_LOOK_MS = 2_000L
 
         const val BELIEVABLE_SPEED_MPS = 300 * KMH
-
-        const val LOST_AFTER_MS = 90_000L
-        const val SETTLE_MS = 30_000L
-        const val WARN_AGAIN_MS = 10 * 60_000L
-
-        /** Without a location, the phone is taken to move 1.3 times its top speed, within these limits. */
-        const val SPEED_MARGIN = 1.3
-        const val LOST_SPEED_MIN_MPS = 60 * KMH
-        const val LOST_SPEED_MAX_MPS = 160 * KMH
-
-        /** An hour, so that a long halt does not make the app forget how fast the train is. */
-        const val SPEED_MEMORY_MS = 60 * 60_000L
-        const val SPEED_SPAN_MS = 60_000L
 
         const val INTERVAL_SPEED_MPS = 150 * KMH
         const val OVERDUE_MS = 30_000L

@@ -79,9 +79,9 @@ The user falls asleep while travelling and sometimes misses the station. This An
 - **Doubtful location:** if a location inside the circle has accuracy worse than 200 m, or needs a jump faster than 300 km/h, ask for another one at once. Ring if the second one agrees or if none comes within 20 seconds. The second one has to be at least 2 seconds newer, because Google and the GPS can report the same measurement twice.
 - **Useless location:** accuracy worse than 3 km (or than the circle, if that is bigger) counts as no location.
 - **Location interval:** a quarter of the time needed to reach the circle at 150 km/h (or at the current speed, if faster), rounded down to 3, 5, 10, 20, 30 or 60 seconds. When a location is overdue: every 3 seconds.
-- **Location lost:** with no location for more than 90 seconds, assume 1.3 times the fastest speed of the last hour, kept between 60 and 160 km/h. If the phone could have reached the circle by now, ring the warning alarm. (An hour, not 15 minutes as first planned: after a long halt the app would forget how fast the train is and warn too late.)
-- **STOP on a warning** stops the sound, and the trip goes on. Without a new location it warns again after 10 minutes. STOP on arrival ends the trip.
-- **After the phone closed the app:** wait 30 seconds for the first location before the "location lost" rule counts. If the phone could have gone through the circle and out again in the meantime, ring the warning alarm.
+- **No location** (tunnel, metro station) while the phone's location button is on: nothing happens. No alarm and no extra notification, the app keeps asking for a location every 3 seconds. When the location is back inside the circle, or the line from the last location goes through it, it rings. (Decided by the user on 2026-12-30. Before that a warning alarm rang when the phone could have reached the circle. Price of the change: if the phone reaches the destination without a single location, it does not ring.)
+- **Location button off:** one normal notification with the sound of a message, no alarm. A tap opens the location settings. It goes away when location is on again or the trip ends.
+- **STOP on the warning "Tracking has stopped"** stops the sound, and the trip goes on. STOP on arrival ends the trip.
 - **START inside the circle:** refuse and show a message.
 
 ### What the app does when something goes wrong
@@ -89,8 +89,8 @@ The user falls asleep while travelling and sometimes misses the station. This An
 | Event | Action |
 |---|---|
 | Internet lost | Nothing changes. The alarm runs on GPS |
-| Location turned off on the phone | Warning alarm at once |
-| Location lost near the destination | Warning alarm, by the rule above |
+| Location button of the phone turned off | One normal notification, no alarm |
+| No location although the button is on | Nothing, it keeps trying. Only the text of the notification that is always there says "No location for N min" |
 | App killed or phone restarted | An exact alarm every 10 minutes and a boot receiver restart tracking, also before the first unlock. After the app is swiped away: after 5 seconds |
 | Alarm was ringing when the app was killed | It rings again after the restart |
 | Tracking cannot restart | Warning alarm. First try: the service runs as type `systemExempted` (Android 14 and newer, meant for alarm apps) and rings. Last resort: a notification makes the phone itself play the ringtone in a loop |
@@ -148,7 +148,7 @@ Other files
 | 3 | Tracking and alarm code, with unit tests | DONE 2026-12-29 | `./gradlew testDebugUnitTest` passes |
 | 4 | Map, search, switch, screens, release build | DONE 2026-12-29 | `./gradlew assembleRelease` gives an APK under 20 MB per phone type |
 | 5 | Install on the Redmi and run the phone tests | DONE 2026-12-29 except the Google key: first version installed on the Redmi. Installed with the draggable pin. Screens, search, dragging and start time are good. Map fixed and checked at 13:00. Test alarm passed at 13:07, locked and on silent. The TEST APK with the simulated trip is on the phone since 13:20 (put the release APK back afterwards), short trip passed: rang in airplane mode, on time to the second. Long trip passed: the app came back 1 s after a crash and 4 s after being swiped away, and rang 2 s after reaching the circle. But the screen was on the whole time, so it was repeated at 14:37 locked, on battery, in airplane mode: passed, rang in the same second. The TEST APK with one-tap STOP is on the phone since 14:03, STOP works with one tap. Phone restarted during a trip at 15:11 and not unlocked: passed, tracking again 34 s after the phone began to start, rang 1 s after reaching the circle. Location switched off during a trip at 15:15: passed, warned at once and still rang at the circle. The blue dot now moves on the map during a simulated trip: TEST APK with it on the phone since 15:21. Looked at on the phone at 15:24: the dot moved and the alarm rang when it touched the circle. Settings pages from the setup screen at 15:28: all open the right page. Saved journeys (Home → Office and back, editable) and the setup row "Pause app activity if unused" are built: 116 tests pass, TEST APK on the phone since 15:47, also with "one tap puts the pin there" after "Choose on map". The user tried both: the tap works and a journey was saved. The release APK is back on the phone since 15:50 and looked at: all new parts work. NEXT: step 6 by the user. Then the other tests (own tone, Google key), then the release APK back on | Every test below passes |
-| 6 | Real trip, then install on the Motorola | RUNNING: waiting for the user's first real trip (real GPS, normal alarm as a backup). Ask for the distance on the alarm screen and where it rang | Alarm rings at the chosen distance |
+| 6 | Real trip, then install on the Motorola | RUNNING: 2 real trips rang on 2026-12-29 as they should, a third one was ended by hand. Crash when the phone restores the app fixed, and no alarm any more without a location: 113 tests pass, normal version on the phone since 2026-12-30 05:29, not tried there yet. NEXT, ask first: try location off during a trip on the phone. The fix is on GitHub too (push only when the user says so). Then more real trips with a normal alarm as a backup, then the Motorola | Alarm rings at the chosen distance |
 
 **Commands**
 
@@ -184,7 +184,7 @@ The service expects these from the screen, or the alarm may not work:
 ## Tests on the phone (step 5)
 
 1. Simulated trip with the phone locked and on silent: it rings on entering the circle, the alarm shows on the lock screen, STOP ends it.
-2. Internet off during the trip: it still rings. Location off: warning alarm at once.
+2. Internet off during the trip: it still rings. Location off: a normal notification, no alarm (since 2026-12-30).
 3. Remove the app from recents, then crash the process: tracking is back within 10 minutes.
 4. No key, wrong key, and a simulated 429: OpenStreetMap appears and search works in all three cases.
 5. Start time with `adb shell am start -W`. Target: under 1 second.
