@@ -23,6 +23,7 @@ import app.stationalarm.alarm.Notifications
 import app.stationalarm.trip.AlarmReason
 import app.stationalarm.trip.DistanceUnit
 import app.stationalarm.trip.Fix
+import app.stationalarm.trip.LocationFeed
 import app.stationalarm.trip.Trip
 import app.stationalarm.trip.TripService
 import app.stationalarm.trip.TripStore
@@ -95,8 +96,10 @@ class TripServiceTest {
     private fun killApp() {
         val field = TripService::class.java.getDeclaredField("running").apply { isAccessible = true }
         service!!.get().let {
-            val handler = TripService::class.java.getDeclaredField("handler").apply { isAccessible = true }
-            (handler.get(it) as android.os.Handler).removeCallbacksAndMessages(null)
+            fun part(name: String) = TripService::class.java.getDeclaredField(name).apply { isAccessible = true }
+            (part("handler").get(it) as android.os.Handler).removeCallbacksAndMessages(null)
+            (part("feed").get(it) as LocationFeed).stop() // Or the closed app would still get locations.
+            part("logic").set(it, null)
         }
         field.set(null, null)
         service = null
@@ -270,17 +273,17 @@ class TripServiceTest {
     // The phone closes the app
 
     @Test
-    fun `the 10-minute check starts tracking again, and it still rings`() {
+    fun `the watchdog starts tracking again, and it still rings`() {
         startTrip(kmAway = 28.0)
         gps(kmNorth = 25.0)
-        assertEquals(10.0, minutesToWatchdog()!!, 2.0)
+        assertTrue(minutesToWatchdog()!! <= 1.0)
         killApp()
         passWhileClosed(minutes = 9)
 
         WatchdogReceiver().onReceive(app, Intent())
         deliverCommands()
         assertNotNull(TripService.running)
-        assertEquals("the next check is set", 10.0, minutesToWatchdog()!!, 0.1)
+        assertEquals("the next check is set", 1.0, minutesToWatchdog()!!, 0.1)
         letPass(seconds = 20)
         gps(kmNorth = 1.9)
         assertEquals(AlarmReason.ARRIVED, store.ringing)
@@ -299,6 +302,80 @@ class TripServiceTest {
         assertNull(store.ringing)
         gps(kmNorth = 1.5)
         assertEquals(AlarmReason.ARRIVED, store.ringing)
+    }
+
+    /** Android made a new service after a kill, but did not call onStartCommand. */
+    private fun restartWithoutCommand(): TripService =
+        Robolectric.buildService(TripService::class.java).create().also { service = it }.get()
+
+    @Test
+    fun `cleared from the recent apps, it follows the trip again even if Android only repeats onTaskRemoved`() {
+        startTrip(kmAway = 14.0)
+        gps(kmNorth = 10.0)
+        service!!.get().onTaskRemoved(Intent())
+        killApp()
+        restartWithoutCommand().onTaskRemoved(Intent())
+        assertEquals("and is checked soon", 5.0, minutesToWatchdog()!! * 60, 0.5)
+        useOwnGps()
+        letPass(minutes = 2)
+        gps(kmNorth = 5.0)
+        assertEquals("5.0 km to New Delhi", tripNotification().title())
+        letPass(minutes = 2)
+        gps(kmNorth = 1.5)
+        assertEquals(AlarmReason.ARRIVED, store.ringing)
+        assertNotNull(alarmNotification())
+    }
+
+    @Test
+    fun `it follows the trip again within 5 seconds even if Android calls nothing at all`() {
+        startTrip(kmAway = 14.0)
+        gps(kmNorth = 5.0)
+        killApp()
+        restartWithoutCommand()
+        letPass(seconds = 5)
+        assertEquals("the watchdog is set", 1.0, minutesToWatchdog()!!, 0.1)
+        useOwnGps()
+        letPass(minutes = 2)
+        gps(kmNorth = 1.5)
+        assertEquals(AlarmReason.ARRIVED, store.ringing)
+    }
+
+    @Test
+    fun `the watchdog also helps a service that is alive but does not follow the trip`() {
+        startTrip(kmAway = 14.0)
+        gps(kmNorth = 5.0)
+        killApp()
+        val alive = restartWithoutCommand()
+        val handler = TripService::class.java.getDeclaredField("handler").apply { isAccessible = true }
+        (handler.get(alive) as android.os.Handler).removeCallbacksAndMessages(null) // Not even its own checks run.
+        WatchdogReceiver().onReceive(app, Intent())
+        assertNull("no second start is needed", shadowOf(app).nextStartedService)
+        letPass(minutes = 2)
+        alive.check() // Asks the phone's own GPS too, as Google Play services give no answer here.
+        gps(kmNorth = 1.5)
+        assertEquals(AlarmReason.ARRIVED, store.ringing)
+    }
+
+    @Test
+    fun `rings again if the app was cleared while it was ringing and Android only repeats onTaskRemoved`() {
+        startTrip(kmAway = 4.0)
+        gps(kmNorth = 1.5)
+        assertEquals(AlarmReason.ARRIVED, store.ringing)
+        killApp()
+        notifications.cancel(Notifications.ALARM_ID)
+        restartWithoutCommand().onTaskRemoved(Intent())
+        assertNotNull(alarmNotification())
+        stopButton()
+        assertNull(store.trip)
+        assertNull(TripService.running)
+    }
+
+    @Test
+    fun `without a trip a restarted service does nothing`() {
+        restartWithoutCommand().onTaskRemoved(Intent())
+        letPass(minutes = 1)
+        assertNull(minutesToWatchdog())
+        assertEquals(0, shadowOf(notifications).size())
     }
 
     @Test
@@ -332,6 +409,7 @@ class TripServiceTest {
         }
         WatchdogReceiver().onReceive(strictPhone, Intent())
         assertRingsWithoutService()
+        assertEquals("does not start the sound again every minute", 10.0, minutesToWatchdog()!!, 0.1)
     }
 
     @Test
@@ -343,6 +421,15 @@ class TripServiceTest {
         deliverCommands()
         assertRingsWithoutService()
         assertEquals("tries again later, not at once", 10.0, minutesToWatchdog()!!, 0.1)
+
+        letPass(minutes = 2)
+        val second = Robolectric.buildService(TripService::class.java).create().also { service = it }
+        shadowOf(second.get()).setThrowInStartForeground(SecurityException("no permission"))
+        stopButton()
+        assertNull(store.ringing)
+        assertNotNull("the trip is kept", store.trip)
+        assertNull(TripService.running)
+        assertEquals("quiet for 10 minutes after STOP", 10.0, minutesToWatchdog()!!, 0.1)
     }
 
     @Test
@@ -370,8 +457,25 @@ class TripServiceTest {
     @Test
     fun `swiping the app away sets a check a few seconds later`() {
         startTrip(kmAway = 60.0)
+        letPass(seconds = 2) // So that one of the checks every 5 seconds falls into the next 4 seconds.
         service!!.get().onTaskRemoved(null)
         assertEquals(5.0, minutesToWatchdog()!! * 60, 0.5)
+        letPass(seconds = 4)
+        assertEquals("is not moved on before it had its turn", 1.0, minutesToWatchdog()!! * 60, 0.5)
+    }
+
+    @Test
+    fun `the watchdog is never more than a minute ahead and does not go off while tracking works`() {
+        startTrip(kmAway = 60.0)
+        repeat(300) {
+            letPass(seconds = 1)
+            val seconds = minutesToWatchdog()!! * 60
+            assertTrue("$seconds s", seconds in 25.0..60.0)
+        }
+        killApp()
+        val left = minutesToWatchdog()!! * 60
+        letPass(seconds = 61)
+        assertTrue("it goes off within a minute after the app was closed", left <= 60 && minutesToWatchdog()!! < 0)
     }
 
     // Test alarm

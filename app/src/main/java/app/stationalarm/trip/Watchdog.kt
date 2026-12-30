@@ -9,14 +9,21 @@ import android.os.SystemClock
 import android.util.Log
 import app.stationalarm.alarm.Notifications
 
-/** Makes sure that tracking is alive during a trip: every 10 minutes, and after the phone restarts. */
+/**
+ * Starts tracking again if the phone closed the app during a trip, or was restarted. While tracking works, the
+ * service keeps moving this alarm on, so it only goes off when the service is gone.
+ */
 object Watchdog {
-    private const val EVERY_MS = 10 * 60_000L
+    /** How long the phone can be without tracking at most. Its own restart of the service may take minutes. */
+    const val AHEAD_MS = 60_000L
+
+    /** For when tracking cannot start, so that the warning does not ring again every minute after STOP. */
+    const val LATER_MS = 10 * 60_000L
 
     /** For when the phone has just closed the app. Android does not allow an exact alarm any sooner. */
     const val SOON_MS = 5_000L
 
-    fun arm(context: Context, delayMs: Long = EVERY_MS) {
+    fun arm(context: Context, delayMs: Long = AHEAD_MS) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val atMs = SystemClock.elapsedRealtime() + delayMs
         try {
@@ -39,7 +46,7 @@ object Watchdog {
     )
 }
 
-/** Called by the 10-minute alarm, and by the phone after a restart. */
+/** Called by the alarm of the watchdog, and by the phone after a restart. */
 class WatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (TripStore(context).trip == null) return
@@ -50,12 +57,13 @@ class WatchdogReceiver : BroadcastReceiver() {
             service.check()
             return
         }
-        Log.w(TAG, "Tracking was not running (${intent.action ?: "10-minute check"}). Starting it again")
+        Log.w(TAG, "Tracking was not running (${intent.action ?: "watchdog"}). Starting it again")
         try {
             TripService.resume(context)
         } catch (e: IllegalStateException) {
             // The phone does not allow the service to start from the background.
             Log.e(TAG, "Tracking could not start", e)
+            Watchdog.arm(context, Watchdog.LATER_MS)
             Notifications.ringWithoutService(context)
         }
     }

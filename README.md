@@ -306,3 +306,49 @@ Step 4 is done. Next is step 5, waiting for the user's yes.
 - Put 5 mistakes into a copy on purpose, also the old crash: the tests noticed all of them, the crash with the same error as on the phone.
 - 05:29:52: normal version (`app-arm64-v8a-release.apk`, 13.3 MB) installed over the old one, Success, permissions kept, nothing deleted. **Not opened or tried on the phone yet.** To try: location button off during a trip gives a notification without an alarm.
 - Pushed to GitHub after the user's yes, together with this log. Checked before: no password, address, coordinates or name in the changes, signing key and `local.properties` still left out.
+- **Tried on the phone by the user:** location button switched off, only the notification came, no alarm. Passed. The crash fix itself was only tested on the Mac, it needs the phone to close the app for low memory.
+
+## Missed alarm found: the app stood still after "Clear all" (2026-12-30)
+
+- The user: the first trip of the day rang, the second one did not. The phone was connected over Wi-Fi and only read (`dumpsys usagestats`, `dumpsys location`, event log). Nothing changed in the code yet.
+- **Trip 1:** 19 minutes, rang, stopped 1 s later. Fine.
+- **Trip 2: a real missed alarm, a mistake in the app.** 3 minutes after the start the recent apps were cleared ("OneKeyClean"). The phone closed the app and started its service again 5 s later, but from then until the user opened the app 22 minutes later it did not ask for a single location. The notification stayed as well, so it looked as if all was fine.
+- **Trip 3 of the day before was the same.** After the app was swiped away, the service was back 6 s later, but it did not ask for a location any more. So the note above ("no alarm was missed", "back 6 s later") was wrong: the user ended that trip by hand, but it would not have rung.
+- **Cause:** when an app is swiped away, Android calls `onTaskRemoved` of the service. If the phone closes the app before that call is finished, Android repeats exactly this call after the restart, and leaves out `onStartCommand` (`ActiveServices.java`: the start is only made up when `pendingStarts` is empty). The app only began to track in `onStartCommand`. So the service was alive, but `logic` was null.
+- **Why the safety net did not help:** the 10-minute check and the main screen only look whether the service is alive (`TripService.running`), not whether it follows the trip.
+- **Why the test on 2026-12-29 passed:** it depends on a race of less than a second. That time the call was finished before the phone closed the app.
+- **Planned fix, needs a yes:** `check()` runs every 5 s and in the 10-minute check. If a trip is saved but this service has not begun to track (`foregroundType == null`), it begins there. The same in `onTaskRemoved`. Tests that start the service with `onTaskRemoved` only. Then on the phone: clear the recent apps during a trip several times and look whether it asks for locations again.
+
+### Fix built and installed (2026-12-30, 11:35)
+
+- The user said yes. `TripService.trackIfForgotten()`: if a trip is saved but this service has not begun to track, it begins now. Called in `onTaskRemoved` and in `check()`, so every 5 s and in the 10-minute check. The first `check()` comes 5 s after the start of the service instead of at once, so that a STOP or a new START is handled first.
+- 5 new tests, 118 in all, all pass, lint 0 errors, the same 9 warnings. The helper that "kills" the app in the tests now also takes away its location requests, otherwise the closed app could have rung in place of the new one.
+- Put the old mistake back in a copy: 4 of the new tests fail, so they notice it.
+- 11:35:38: normal version installed over the old one, Success, permissions kept, nothing deleted.
+- **Not proved on the phone yet:** clear the recent apps several times during a trip and look in `dumpsys location` whether the app asks for locations again, and after how many seconds. The phone itself decides when it starts the service again (it had planned 90 s and 169 s before). If that takes long, the time of the safety check has to be made shorter.
+
+### "Clear all" six times during a trip on the phone (2026-12-30, afternoon)
+
+- The user started a trip and cleared the recent apps again and again, about a minute apart. The phone was only read (`dumpsys location`, event log). The phone closed the app each time ("OneKeyClean").
+- **The app came back and asked for locations again 6 out of 6 times**, after 8, 3, 3, 52, 11 and 3 seconds. After each of them locations arrived.
+- **Not proved by this:** the exact case of the missed alarm. It needs the app in the recent apps when they are cleared, because only then Android calls `onTaskRemoved`. That was so only the first time. The app was not opened in between, as the instruction said, so the instruction was not good enough. For the first two times the app's own log lines were gone already.
+- **The 52 seconds were the phone's own waiting time.** It had planned up to 229 s, and only shortened it because memory became free. When the app is not in the recent apps, its 5-second check is not set, and the next one is the 10-minute check. A fast train goes 1 to 5 km in that time.
+- **Proposed, needs a yes:** while the app runs, it keeps an exact alarm one minute ahead and moves it on every 30 s. If the phone closes the app, this alarm fires after one minute at most and starts tracking again, whatever the phone has planned. Then the test again, with the app opened before each "Clear all".
+
+### Watchdog one minute ahead (2026-12-30, 15:11)
+
+- The user said yes. While the app follows a trip, the exact alarm of the watchdog is always 30 to 60 seconds ahead: `TripService.check()` moves it on every 30 s (`Watchdog.AHEAD_MS`, `MOVE_WATCHDOG_MS`). It only goes off when the service is gone, and then starts tracking again. Before, it came every 10 minutes.
+- Where tracking cannot start at all (no permission, start refused), the next try stays 10 minutes later (`LATER_MS`). Otherwise the warning would ring again every minute, also after STOP.
+- One new test and more checks in the old ones: 119 tests, all pass, lint 0 errors, the same 9 warnings. Put 4 mistakes into copies: 3 were noticed at once, one test was made stricter, then that one was noticed too.
+- 15:11:55: normal version installed over the old one, Success, permissions kept, nothing deleted. The first try was refused by the install script, because the test trip was still running. An install during a trip would end it without a word, so end the trip first.
+- **To prove on the phone:** the same test, but open the app before each "Clear all". Tracking has to be back within about a minute each time.
+
+### The exact case of the missed alarm, proved on the phone (2026-12-30, 15:16 to 15:21)
+
+- The user asked me to do the test over adb, and to touch nothing else. Before each step the script looked whether the phone was unlocked, no call was going on, only this app or the home screen was in front, and no other app was in the recent apps. Saved journey, real location, nothing typed.
+- Swiping away only the card of the app does not close it: tracking simply went on. Only "Clear all" does ("OneKeyClean"). The user had guessed that before me.
+- **"Clear all" 6 times, the app opened before each one. All 6 were the exact case of the missed alarm** (the log says "Started again without a command"), and tracking was back every time, after 6, 17, 3, 44, 47 and 45 seconds. A location arrived within 10 s after that. The version of the morning would have stood still all 6 times.
+- **The watchdog was needed twice:** in rounds 5 and 6 the phone had planned to wait 160 s and 640 s, because it waits longer after each time. The watchdog brought the app back after 47 s and 45 s.
+- The trip was ended, the phone is on the home screen, no alarm of the watchdog is left.
+- Not tested: ringing after such a restart with the real GPS. The tests on the Mac cover it.
+- Pushed to GitHub after the user's yes. Checked before: no password, address, coordinates or name in the changes, signing key and `local.properties` still left out.

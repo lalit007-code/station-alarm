@@ -44,6 +44,7 @@ class TripService : Service() {
     private var foregroundType: Int? = null
     private var shownText: Pair<String, String>? = null
     private var recoveredAtMs = 0L
+    private var watchdogSetAtMs = 0L
 
     /** Whether the location button of the phone was on at the last look. Null before the first one. */
     private var locationWasOn: Boolean? = null
@@ -79,7 +80,8 @@ class TripService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG:trip")
         wakeLock.acquire()
         registerReceiver(onLocationSwitched, IntentFilter(LocationManager.MODE_CHANGED_ACTION))
-        handler.post(tick)
+        // Not at once: what the service was started for comes first, see onStartCommand.
+        handler.postDelayed(tick, TICK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -102,7 +104,7 @@ class TripService : Service() {
     private fun track(byPhone: Boolean = false) {
         val trip = store.trip
         val last = store.lastFix
-        if (trip != null) Watchdog.arm(this)
+        if (trip != null) setWatchdog()
         if (!goForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)) {
             trackingFailed(byPhone)
             return
@@ -119,16 +121,29 @@ class TripService : Service() {
         store.ringing?.let(::ring)
     }
 
+    /**
+     * Follows the trip if nobody told this service to. When the user swipes the app away, the phone may close
+     * it before onTaskRemoved is finished. Android then starts the service again and repeats onTaskRemoved,
+     * but leaves out onStartCommand. The service is alive then, without following the trip.
+     */
+    private fun trackIfForgotten() {
+        if (foregroundType == null && store.trip != null) {
+            Log.w(TAG, "Started again without a command")
+            track(byPhone = true)
+        }
+    }
+
     private fun trackingFailed(byPhone: Boolean) {
         when {
             goForegroundWithoutLocation() -> ring(AlarmReason.TRACKING_STOPPED)
             byPhone -> {
                 // The phone may only object to a start from the background. An exact alarm may do that.
-                Watchdog.arm(this, Watchdog.SOON_MS)
+                setWatchdog(Watchdog.SOON_MS)
                 stopSelf()
             }
             else -> {
                 gaveUp = true
+                setWatchdog(Watchdog.LATER_MS)
                 Notifications.ringWithoutService(this)
                 stopSelf()
             }
@@ -146,7 +161,9 @@ class TripService : Service() {
 
     /** Runs every 5 seconds. The watchdog calls it too, in case the phone slept in between. */
     fun check() {
+        trackIfForgotten()
         val logic = logic ?: return
+        if (now() - watchdogSetAtMs >= MOVE_WATCHDOG_MS) setWatchdog()
         if (store.ringing != null) return
         lookAtLocationButton()
         act(logic, logic.onTick(now()))
@@ -208,8 +225,9 @@ class TripService : Service() {
             // The alarm screen is open now, so tracking may start again if the phone had stopped it.
             goForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) -> track()
             else -> {
-                // Still not possible. The watchdog tries again within 10 minutes, and rings if it fails.
+                // Still not possible. The watchdog tries again in 10 minutes, and rings if it fails.
                 gaveUp = true
+                setWatchdog(Watchdog.LATER_MS)
                 stopSelf()
             }
         }
@@ -248,7 +266,13 @@ class TripService : Service() {
 
     /** The app was swiped away. Some phones close the service too, so check on it soon. */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (store.trip != null) Watchdog.arm(this, Watchdog.SOON_MS)
+        trackIfForgotten()
+        if (store.trip != null) setWatchdog(Watchdog.SOON_MS)
+    }
+
+    private fun setWatchdog(delayMs: Long = Watchdog.AHEAD_MS) {
+        watchdogSetAtMs = now()
+        Watchdog.arm(this, delayMs)
     }
 
     override fun onDestroy() {
@@ -259,7 +283,7 @@ class TripService : Service() {
         unregisterReceiver(onLocationSwitched)
         wakeLock.release()
         // The trip is still there, so it was the phone that stopped the service and not the user.
-        if (store.trip != null && !gaveUp) Watchdog.arm(this, Watchdog.SOON_MS)
+        if (store.trip != null && !gaveUp) setWatchdog(Watchdog.SOON_MS)
         super.onDestroy()
     }
 
@@ -314,6 +338,7 @@ class TripService : Service() {
 
         private const val TICK_MS = 5_000L
         private const val RECOVER_EVERY_MS = 60_000L
+        private const val MOVE_WATCHDOG_MS = 30_000L
         private const val TEST_DELAY_MS = 10_000L
 
         /** The service, while it runs. */
